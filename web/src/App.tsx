@@ -3024,6 +3024,9 @@ export function App() {
           projectId={defaultProjectId}
           workspaceName={defaultWorkspaceName}
           workspaces={conversationSidebar.workspaces}
+          workspaceLoadStatus={conversationSidebar.loadStatus}
+          onAddWorkspace={shellCommands.onConversationAddWorkspace}
+          onRetryWorkspaceLoad={shellCommands.onConversationRetrySidebar}
           runMode={conversationRunMode}
           agentRegistry={agentRegistry}
           workflowTemplates={conversationWorkflowTemplates}
@@ -3368,6 +3371,9 @@ export function App() {
         projectId={defaultProjectId}
         workspaceName={defaultWorkspaceName}
         workspaces={conversationSidebar.workspaces}
+        workspaceLoadStatus={conversationSidebar.loadStatus}
+        onAddWorkspace={shellCommands.onConversationAddWorkspace}
+        onRetryWorkspaceLoad={shellCommands.onConversationRetrySidebar}
         runMode={conversationRunMode}
         agentRegistry={agentRegistry}
         workflowTemplates={conversationWorkflowTemplates}

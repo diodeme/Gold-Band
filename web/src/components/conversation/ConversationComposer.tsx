@@ -4,7 +4,7 @@ import { displayAppError } from '@/i18n';
 import { Send, Paperclip, Workflow, Route, Bot, Folders, Plus, ChevronDown, Settings2, AlarmClock, X, Laptop, GitFork, Check, Loader2, Globe } from 'lucide-react';
 import { useComposerResize } from '@/hooks/use-composer-resize';
 import { ComposerResizeHandle } from '@/components/conversation/ComposerResizeHandle';
-import type { AgentRegistryVm, ConversationAutoConfigVm, ConversationCreateInput, ConversationDirectConfigVm, ConversationRunModeVm, ConversationWorkLocation, ConversationWorkspaceVm, ProfileVm, WorkflowRepairTarget, WorkflowTemplateStore } from '../../types';
+import type { AgentRegistryVm, ConversationAutoConfigVm, ConversationCreateInput, ConversationLoadStatus, ConversationDirectConfigVm, ConversationRunModeVm, ConversationWorkLocation, ConversationWorkspaceVm, ProfileVm, WorkflowRepairTarget, WorkflowTemplateStore } from '../../types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -74,6 +74,9 @@ interface ConversationComposerProps {
   projectId: string;
   workspaceName: string;
   workspaces: ConversationWorkspaceVm[];
+  workspaceLoadStatus?: ConversationLoadStatus;
+  onAddWorkspace?: () => void;
+  onRetryWorkspaceLoad?: () => void;
   runMode: ConversationRunModeVm;
   agentRegistry: AgentRegistryVm | null;
   workflowTemplates: WorkflowTemplateStore | null;
@@ -258,10 +261,8 @@ interface ConversationWorkspaceInfoBarProps extends ConversationWorkspaceControl
   busy: boolean;
   onWorkLocationChange: (location: ConversationWorkLocation, projectId: string) => Promise<void> | void;
   showWorkLocation?: boolean;
-  // multica decision e: when a remote task binding is active but no local workspace exists,
-  // replace the workspace control with this hint guiding the user to add one first (send is
-  // already disabled by canSubmit).
   emptyWorkspaceHint?: string;
+  emptyWorkspaceAction?: { label: string; onClick: () => void };
   showBranch?: boolean;
   onBranchChange?: (branch: string | null) => void;
   onBranchMutationPendingChange?: (pending: boolean) => void;
@@ -278,6 +279,7 @@ export function ConversationWorkspaceInfoBar({
   showWorkLocation = true,
   forceSelector = false,
   emptyWorkspaceHint,
+  emptyWorkspaceAction,
   showBranch,
   onBranchChange,
   onBranchMutationPendingChange,
@@ -341,9 +343,15 @@ export function ConversationWorkspaceInfoBar({
         </svg>
         <div data-conversation-workspace-info-controls="true" className="relative z-10 flex min-w-0 items-center gap-0">
           {workspaces.length === 0 && emptyWorkspaceHint ? (
-            <span className="flex h-7 items-center rounded-md border border-dashed border-border/60 px-1.5 text-sm text-muted-foreground">
-              {emptyWorkspaceHint}
-            </span>
+            emptyWorkspaceAction ? (
+              <Button type="button" variant="ghost" size="sm" className="h-7 min-w-0" onClick={emptyWorkspaceAction.onClick}>
+                <span className="truncate">{emptyWorkspaceAction.label}</span>
+              </Button>
+            ) : (
+              <span className="min-w-0 truncate px-1.5 text-sm text-muted-foreground" role="status">
+                {emptyWorkspaceHint}
+              </span>
+            )
           ) : (
             <ConversationWorkspaceControl
               projectId={projectId}
@@ -354,7 +362,7 @@ export function ConversationWorkspaceInfoBar({
               forceSelector={forceSelector}
             />
           )}
-          {showWorkLocation ? (
+          {showWorkLocation && (workspaces.length > 0 || !emptyWorkspaceHint) ? (
             <Tooltip
               open={locationTooltipOpen && !locationMenuOpen}
               onOpenChange={(open) => setLocationTooltipOpen(open && !locationMenuOpen)}
@@ -432,7 +440,7 @@ export function ConversationWorkspaceInfoBar({
               </TooltipContent>
             </Tooltip>
           ) : null}
-          {branchVisible ? (
+          {branchVisible && (workspaces.length > 0 || !emptyWorkspaceHint) ? (
             <GitBranchSelector
               projectId={projectId}
               workspaceName={selectedWorkspaceName}
@@ -452,6 +460,9 @@ export function ConversationComposer({
   projectId,
   workspaceName,
   workspaces,
+  workspaceLoadStatus = 'ready',
+  onAddWorkspace,
+  onRetryWorkspaceLoad,
   runMode,
   agentRegistry,
   workflowTemplates,
@@ -643,7 +654,16 @@ export function ConversationComposer({
       .catch(error => setContextError(displayAppError(t, error)));
   }, [rightWorkspace, t]);
   const multicaActive = multicaBinding !== null;
-  const hasLocalWorkspaces = workspaces.length > 0;
+  const hasLocalWorkspace = workspaces.some((workspace) => workspace.projectId === projectId);
+  const emptyWorkspaceHint = workspaceLoadStatus === 'ready'
+    ? t(multicaActive ? 'conversation.composer.multicaNeedLocalWorkspace' : 'conversation.sidebar.noWorkspaces')
+    : workspaceLoadStatus === 'error' ? t('conversation.sidebar.retryWorkspaces') : t('conversation.sidebar.loadingWorkspaces');
+  const emptyWorkspaceAction = readOnly ? undefined
+    : workspaceLoadStatus === 'ready' && onAddWorkspace
+      ? { label: t('conversation.sidebar.addWorkspace'), onClick: onAddWorkspace }
+      : workspaceLoadStatus === 'error' && onRetryWorkspaceLoad
+        ? { label: t('conversation.sidebar.retryWorkspaces'), onClick: onRetryWorkspaceLoad }
+        : undefined;
   const scheduledSummary = scheduledConfig
     ? formatScheduledScheduleInput(t, scheduledConfig.schedule)
     : t('scheduled.composer.unconfigured');
@@ -651,7 +671,7 @@ export function ConversationComposer({
     && !busy
     && !submittingAttachments
     && !branchMutationPending
-    && !(multicaActive && !hasLocalWorkspaces);
+    && hasLocalWorkspace;
   const scheduledConfigResourceKey = rightWorkspace?.scopeKey
     ? scheduledTaskConfigWorkspaceResourceKey(rightWorkspace.scopeKey)
     : null;
@@ -1133,7 +1153,8 @@ export function ConversationComposer({
             onWorkLocationChange={onWorkLocationChange}
             showWorkLocation={!scheduledMode}
             forceSelector={multicaActive}
-            emptyWorkspaceHint={multicaActive ? t('conversation.composer.multicaNeedLocalWorkspace') : undefined}
+            emptyWorkspaceHint={emptyWorkspaceHint}
+            emptyWorkspaceAction={emptyWorkspaceAction}
             showBranch={!scheduledMode && !readOnly}
             onBranchChange={handleBranchChange}
             onBranchMutationPendingChange={setBranchMutationPending}

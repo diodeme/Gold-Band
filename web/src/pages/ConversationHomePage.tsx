@@ -4,12 +4,15 @@ import { CONVERSATION_HOME_COMPOSER_LAYOUT } from '@/lib/conversation-composer-l
 import type { ConversationComposerMulticaBinding } from '@/lib/conversation-composer-draft';
 import { cn } from '@/lib/utils';
 import { useThemeWallpaperSurface } from '@/components/theme/ThemeAssetsContext';
-import type { AgentRegistryVm, ConversationCreateInput, ConversationRunModeVm, ConversationWorkLocation, ConversationWorkspaceVm, ProfileVm, WorkflowRepairTarget, WorkflowTemplateStore, ScheduledScheduleInput } from '../types';
+import type { AgentRegistryVm, ConversationCreateInput, ConversationLoadStatus, ConversationRunModeVm, ConversationWorkLocation, ConversationWorkspaceVm, ProfileVm, WorkflowRepairTarget, WorkflowTemplateStore, ScheduledScheduleInput } from '../types';
 
 interface ConversationHomePageProps {
   projectId: string;
   workspaceName: string;
   workspaces: ConversationWorkspaceVm[];
+  workspaceLoadStatus?: ConversationLoadStatus;
+  onAddWorkspace?: () => void;
+  onRetryWorkspaceLoad?: () => void;
   runMode: ConversationRunModeVm;
   agentRegistry: AgentRegistryVm | null;
   workflowTemplates: WorkflowTemplateStore | null;
@@ -37,6 +40,9 @@ export function ConversationHomePage({
   projectId,
   workspaceName,
   workspaces,
+  workspaceLoadStatus,
+  onAddWorkspace,
+  onRetryWorkspaceLoad,
   runMode,
   agentRegistry,
   workflowTemplates,
@@ -73,6 +79,9 @@ export function ConversationHomePage({
           projectId={projectId}
           workspaceName={workspaceName}
           workspaces={workspaces}
+          workspaceLoadStatus={workspaceLoadStatus}
+          onAddWorkspace={onAddWorkspace}
+          onRetryWorkspaceLoad={onRetryWorkspaceLoad}
           runMode={runMode}
           agentRegistry={agentRegistry}
           workflowTemplates={workflowTemplates}
